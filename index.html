@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LFM App</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root { --army: #3e4421; --accent: #b91c1c; --bg: #000; --text: #eee; }
+        body { font-family: sans-serif; background: var(--bg); color: var(--text); margin: 0; padding-bottom: 70px; }
+        .header { background: var(--army); padding: 12px; text-align: center; border-bottom: 3px solid var(--accent); position: sticky; top: 0; z-index: 100; }
+        /* Logo Styling */
+        .logo-box { width: 130px; height: 130px; margin: 0 auto 20px; border-radius: 50%; border: 3px solid #fff; overflow: hidden; background: #fff; display: flex; align-items: center; justify-content: center; }
+        .logo-box img { width: 100%; height: 100%; object-fit: cover; }
+        .container { padding: 15px; }
+        .card { background: #1a1a1a; padding: 15px; border-radius: 12px; margin-bottom: 15px; border: 1px solid #333; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #444; background: #222; color: white; box-sizing: border-box; }
+        button { background: var(--accent); color: white; padding: 12px; border: none; border-radius: 8px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 5px; }
+        .export-btn { background: #2563eb; margin-top: 10px; width: 100%; }
+        table { width: 100%; border-collapse: collapse; background: white; color: black; margin-top: 10px; border-radius: 8px; font-size: 11px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        .nav-bar { position: fixed; bottom: 0; width: 100%; background: #111; display: flex; justify-content: space-around; padding: 12px 0; border-top: 1px solid var(--army); }
+        .nav-item { color: #888; text-decoration: none; font-size: 11px; text-align: center; cursor: pointer; }
+        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="overlay">
+    <div class="logo-box">
+        <img src="1000011246.jpg" onerror="this.src='https://i.ibb.co/1000011246/logo.jpg'" alt="LFM">
+    </div>
+    
+    <div id="regBox" class="hidden" style="width: 85%;">
+        <input type="text" id="rName" placeholder="အမည်">
+        <input type="text" id="rSecret" placeholder="လျှို့ဝှက်အမည်">
+        <input type="text" id="rAddress" placeholder="နေရပ်လိပ်စာ">
+        <input type="password" id="rRef" placeholder="Referral Code">
+        <button onclick="saveReg()">REGISTER</button>
+    </div>
+
+    <div id="loginBox" style="width: 85%;">
+        <input type="password" id="pinIn" placeholder="PIN ရိုက်ထည့်ပါ">
+        <button onclick="doLogin()">ENTER</button>
+    </div>
+</div>
+
+<div class="header"><h3>LFM - REVOLUTION</h3></div>
+<div id="content" class="container"></div>
+
+<div class="nav-bar">
+    <div class="nav-item" onclick="showPage('monthly')">လစဉ်စာရင်း</div>
+    <div class="nav-item" onclick="showPage('support')">ထောက်ပို့</div>
+    <div class="nav-item" onclick="showPage('summary')">ပေါင်းချုပ်</div>
+    <div class="nav-item" onclick="logout()">LOGOUT</div>
+</div>
+
+<script>
+    const firebaseConfig = { databaseURL: "https://lamp-88a25-default-rtdb.firebaseio.com/" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let user = JSON.parse(localStorage.getItem('lfm_user'));
+
+    window.onload = () => {
+        if(!user) {
+            document.getElementById('loginBox').classList.add('hidden');
+            document.getElementById('regBox').classList.remove('hidden');
+        }
+    };
+
+    function saveReg() {
+        const name = document.getElementById('rName').value;
+        const secret = document.getElementById('rSecret').value;
+        const addr = document.getElementById('rAddress').value;
+        const ref = document.getElementById('rRef').value;
+        
+        if(!name || !secret || !addr) return alert("အချက်အလက်ပြည့်စုံစွာ ဖြည့်ပါ");
+        
+        user = { name, secret, address: addr, isAdmin: (ref === "lfm2025") };
+        localStorage.setItem('lfm_user', JSON.stringify(user));
+        location.reload();
+    }
+
+    function doLogin() {
+        if(document.getElementById('pinIn').value === "2030") {
+            document.getElementById('overlay').classList.add('hidden');
+            showPage('monthly');
+        } else { alert("PIN မှားယွင်းနေပါသည်။"); }
+    }
+
+    function showPage(page) {
+        let html = `<h3>${page === 'monthly' ? 'လစဉ်အလှူရှင်များ' : page === 'support' ? 'ထောက်ပို့စာရင်း' : 'ပေါင်းချုပ်'}</h3>`;
+        
+        if(page === 'summary') {
+            html += `<div id="summaryArea"><div id="summaryData"></div></div><button class="export-btn" onclick="exportPNG('summaryArea')">PNG ထုတ်မည်</button>`;
+            document.getElementById('content').innerHTML = html;
+            loadSummary(); return;
+        }
+
+        if(user && user.isAdmin) {
+            html += `<div class="card">
+                <input type="text" id="title" placeholder="အကြောင်းအရာ">
+                <input type="number" id="amt" placeholder="ဘတ် (฿)">
+                <button onclick="saveData('${page}')">စာရင်းသွင်း</button>
+            </div>`;
+        }
+        
+        html += `<div id="printArea" style="background:white; border-radius:8px; padding:10px; color:black;">
+            <h4 style="margin:0 0 10px 0; text-align:center;">LFM - ${page.toUpperCase()}</h4>
+            <table><thead><tr><th>No.</th><th>အမည်</th><th>နေရပ်</th><th>ဘတ်</th><th>Admin</th></tr></thead>
+            <tbody id="listBody"></tbody></table></div>
+            <button class="export-btn" onclick="exportPNG('printArea')">PNG (ဇယား) ထုတ်မည်</button>`;
+        
+        document.getElementById('content').innerHTML = html;
+        loadData(page);
+    }
+
+    function saveData(type) {
+        const title = document.getElementById('title').value;
+        const amt = document.getElementById('amt').value;
+        if(!title || !amt) return alert("ဖြည့်ပါ");
+
+        db.ref(type).push({
+            title: title,
+            amt: parseFloat(amt),
+            address: user.address, // Register လုပ်စဉ်က address ကို ယူသည်
+            admin: user.secret,
+            time: Date.now()
+        }).then(() => {
+            alert("စာရင်းသွင်းပြီးပါပြီ");
+            document.getElementById('title').value = "";
+            document.getElementById('amt').value = "";
+        });
+    }
+
+    function loadData(type) {
+        db.ref(type).on('value', snap => {
+            let h = ""; let c = 1;
+            snap.forEach(i => {
+                let v = i.val();
+                h += `<tr><td>${c++}</td><td>${v.title}</td><td>${v.address || '-'}</td><td>${v.amt} ฿</td><td>${v.admin}</td></tr>`;
+            });
+            document.getElementById('listBody').innerHTML = h;
+        });
+    }
+
+    function loadSummary() {
+        let mTotal = 0, sTotal = 0;
+        db.ref('monthly').once('value', s1 => {
+            s1.forEach(i => mTotal += i.val().amt);
+            db.ref('support').once('value', s2 => {
+                s2.forEach(i => sTotal += i.val().amt);
+                document.getElementById('summaryData').innerHTML = `
+                    <div class="card"><h4>လစဉ်စုစုပေါင်း: ${mTotal} ฿</h4></div>
+                    <div class="card"><h4>ထောက်ပို့စုစုပေါင်း: ${sTotal} ฿</h4></div>
+                    <div class="card" style="border: 2px solid var(--accent);"><h3>စုစုပေါင်းလက်ကျန်: ${mTotal + sTotal} ฿</h3></div>`;
+            });
+        });
+    }
+
+    function exportPNG(elementId) {
+        const el = document.getElementById(elementId);
+        html2canvas(el).then(canvas => {
+            const link = document.createElement('a');
+            link.download = 'LFM_Report.png';
+            link.href = canvas.toDataURL();
+            link.click();
+        });
+    }
+
+    function logout() { localStorage.clear(); location.reload(); }
+</script>
+</body>
+</html>
